@@ -85,27 +85,23 @@ function LandingPage() {
             <h2 id="showcase-title">Pick a cover.<br /><span className="muted-heading">Settle in.</span></h2>
             <p>Movie nights, series marathons, and stories to come back to.</p>
           </div>
-          <div className="poster-row" aria-label="Sample movie cover artwork">
+          <div className="poster-row" aria-label="Featured 2026 movie cover artwork">
             <article className="poster-card poster-night">
-              <div className="poster-art"><img src="https://image.tmdb.org/t/p/w500/bptfVGEQuv6vDTIMVCHjJ9Dz8PX.jpg" alt="Fight Club movie poster" loading="lazy" decoding="async" /></div>
-              <p>Fight Club <span>1999 · THRILLER</span></p>
+              <div className="poster-art"><img src="https://image.tmdb.org/t/p/w500/vOhW7Lbt4kZAqe0vJhVC4Ced9x2.jpg" alt="Project Hail Mary movie poster" loading="lazy" decoding="async" /></div>
+              <p>Project Hail Mary <span>2026 · SCI-FI</span></p>
             </article>
             <article className="poster-card poster-sea">
-              <div className="poster-art"><img src="https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg" alt="Interstellar movie poster" loading="lazy" decoding="async" /></div>
-              <p>Interstellar <span>2014 · SCI-FI</span></p>
+              <div className="poster-art"><img src="https://prod5.agileticketing.net/images/user/shcac_3673/DWP2_poster-web.jpg" alt="The Devil Wears Prada 2 movie poster" loading="lazy" decoding="async" /></div>
+              <p>The Devil Wears Prada 2 <span>2026 · COMEDY</span></p>
             </article>
             <article className="poster-card poster-road">
-              <div className="poster-art"><img src="https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg" alt="The Dark Knight movie poster" loading="lazy" decoding="async" /></div>
-              <p>The Dark Knight <span>2008 · ACTION</span></p>
+              <div className="poster-art"><img src="https://www.movieposters.com/cdn/shop/files/star-wars-the-mandalorian-and-grogu_zbhvp9dr.jpg?v=1780343415&width=1200" alt="The Mandalorian and Grogu movie poster" loading="lazy" decoding="async" /></div>
+              <p>The Mandalorian and Grogu <span>2026 · SCI-FI</span></p>
             </article>
             <article className="poster-card poster-stars">
-              <div className="poster-art"><img src="https://image.tmdb.org/t/p/w500/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg" alt="The Matrix movie poster" loading="lazy" decoding="async" /></div>
-              <p>The Matrix <span>1999 · SCI-FI</span></p>
+              <div className="poster-art"><img src="https://lumiere-a.akamaihd.net/v1/images/p_disneymovies_hoppers_poster_officialposter_549f3e14.jpeg?region=0%2C0%2C540%2C810" alt="Hoppers animated movie poster" loading="lazy" decoding="async" /></div>
+              <p>Hoppers <span>2026 · ANIMATION</span></p>
             </article>
-          </div>
-          <div className="tmdb-credit">
-            <img src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_square_2-d537fb228cf3ded904ef09b136fe3fec72548ebc1fea3fbbd1ad9e36364db38b.svg" alt="TMDB" loading="lazy" />
-            <p>Movie posters via TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
           </div>
         </section>
 
