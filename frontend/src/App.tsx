@@ -91,8 +91,8 @@ function LandingPage() {
               <p>Project Hail Mary <span>2026 · SCI-FI</span></p>
             </article>
             <article className="poster-card poster-sea">
-              <div className="poster-art"><img src="https://prod5.agileticketing.net/images/user/shcac_3673/DWP2_poster-web.jpg" alt="The Devil Wears Prada 2 movie poster" loading="lazy" decoding="async" /></div>
-              <p>The Devil Wears Prada 2 <span>2026 · COMEDY</span></p>
+              <div className="poster-art"><img src="https://www.newdvdreleasedates.com/images/posters/large/michael-2026-04.jpg" alt="Michael movie poster" loading="lazy" decoding="async" /></div>
+              <p>Michael <span>2026 · DRAMA</span></p>
             </article>
             <article className="poster-card poster-road">
               <div className="poster-art"><img src="https://www.movieposters.com/cdn/shop/files/star-wars-the-mandalorian-and-grogu_zbhvp9dr.jpg?v=1780343415&width=1200" alt="The Mandalorian and Grogu movie poster" loading="lazy" decoding="async" /></div>
