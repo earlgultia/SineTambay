@@ -18,6 +18,7 @@ export const config = {
   mediaServerSecret: required('MEDIA_SERVER_SECRET'),
   tmdbApiKey: process.env.TMDB_API_KEY?.trim() || '',
   ffmpegPath: process.env.FFMPEG_PATH?.trim() || '',
+  ffprobePath: process.env.FFPROBE_PATH?.trim() || process.env.FFMPEG_PATH?.trim().replace(/ffmpeg(?=\.exe?$)/i, 'ffprobe') || 'ffprobe',
   port: Number(process.env.MEDIA_SERVER_PORT || 4317),
   host: process.env.MEDIA_SERVER_HOST?.trim() || '127.0.0.1',
   allowedOrigins: (process.env.ALLOWED_ORIGINS || '').split(',').map((origin) => origin.trim()).filter(Boolean),

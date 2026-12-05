@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { Link, NavLink, Navigate, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import type Hls from 'hls.js'
-import { Activity, ArrowLeft, Bookmark, Check, Clapperboard, Clock3, Film, HardDrive, Home, LogOut, Play, Search, Settings, ShieldCheck, Tv, Users, X } from 'lucide-react'
+import { Activity, ArrowLeft, BarChart3, Bookmark, Check, Clapperboard, Clock3, Film, HardDrive, Home, LogOut, Play, Search, Settings, ShieldCheck, Tv, Users, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
 import './dashboard.css'
@@ -102,7 +102,7 @@ function CatalogLayout() {
     { to: '/my-list', label: 'My List', icon: Bookmark },
     { to: '/continue-watching', label: 'Continue Watching', icon: Clock3 },
     { to: '/settings', label: 'Playback Settings', icon: Settings },
-    ...(profile?.role === 'superadmin' ? [{ to: '/admin', label: 'Admin Dashboard', icon: Activity }, { to: '/admin/media-sources', label: 'Media Sources', icon: HardDrive }, { to: '/admin/users', label: 'Account Approvals', icon: Users }] : []),
+    ...(profile?.role === 'superadmin' ? [{ to: '/admin', label: 'Admin Dashboard', icon: Activity }, { to: '/admin/analytics', label: 'Analytics', icon: BarChart3 }, { to: '/admin/media-sources', label: 'Media Sources', icon: HardDrive }, { to: '/admin/users', label: 'Account Approvals', icon: Users }] : []),
   ]
 
   return (
@@ -380,6 +380,7 @@ type PlayerAudioTrack = { label: string; language: string }
 function PlaybackLauncher({ item, label = 'Play', disabled = false, queue = [] }: { item: MediaItem; label?: string; disabled?: boolean; queue?: MediaItem[] }) {
   const { session, profile } = useAuth()
   const videoRef = useRef<HTMLVideoElement>(null)
+  const hlsPlayerRef = useRef<Hls | null>(null)
   const lastSavedSecond = useRef(0)
   const [streamUrl, setStreamUrl] = useState('')
   const [directUrl, setDirectUrl] = useState('')
@@ -464,6 +465,7 @@ function PlaybackLauncher({ item, label = 'Play', disabled = false, queue = [] }
 
   function chooseAudioTrack(value: number) {
     setSelectedAudioTrack(value)
+    if (hlsPlayerRef.current && value < hlsPlayerRef.current.audioTracks.length) hlsPlayerRef.current.audioTrack = value
     const tracks = (videoRef.current as (HTMLVideoElement & { audioTracks?: { length: number; [index: number]: { enabled: boolean } } }) | null)?.audioTracks
     if (tracks) Array.from({ length: tracks.length }, (_, index) => { tracks[index].enabled = index === value })
   }
@@ -498,23 +500,31 @@ function PlaybackLauncher({ item, label = 'Play', disabled = false, queue = [] }
     let hls: Hls | null = null
     const fallback = (message: string) => {
       setPlayerError(message)
+      setAudioTracks([])
       setStreamIsHls(false)
       setStreamUrl(directUrl)
     }
-    void import('hls.js/light').then(({ default: HlsPlayer }) => {
+    void import('hls.js').then(({ default: HlsPlayer }) => {
       if (cancelled) return
       if (!HlsPlayer.isSupported()) { fallback('This browser cannot play HLS. Trying direct playback instead.'); return }
       const instance = new HlsPlayer({ enableWorker: true })
       hls = instance
-      instance.loadSource(streamUrl)
-      instance.attachMedia(video)
+      hlsPlayerRef.current = instance
       instance.on(HlsPlayer.Events.MANIFEST_PARSED, () => { void video.play().catch(() => undefined) })
+      instance.on(HlsPlayer.Events.AUDIO_TRACKS_UPDATED, () => {
+        const tracks = instance.audioTracks
+        setAudioTracks(tracks.map((track, index) => ({ label: track.name?.startsWith('audio_') ? `Audio ${index + 1}` : track.name || `Audio ${index + 1}`, language: track.lang || '' })))
+        setSelectedAudioTrack(Math.max(0, instance.audioTrack))
+      })
+      instance.on(HlsPlayer.Events.AUDIO_TRACK_SWITCHED, (_event, detail) => setSelectedAudioTrack(detail.id))
       instance.on(HlsPlayer.Events.ERROR, (_event, detail) => {
         if (!detail.fatal) return
         fallback('Transcoding could not continue. Trying direct playback instead.')
       })
+      instance.loadSource(streamUrl)
+      instance.attachMedia(video)
     }).catch(() => fallback('HLS playback could not load. Trying direct playback instead.'))
-    return () => { cancelled = true; hls?.destroy() }
+    return () => { cancelled = true; if (hlsPlayerRef.current === hls) hlsPlayerRef.current = null; hls?.destroy() }
   }, [streamUrl, streamIsHls, directUrl])
 
   return <>

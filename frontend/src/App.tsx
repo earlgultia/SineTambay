@@ -10,6 +10,7 @@ const AdminMediaSources = lazy(() => import('./pages/AdminMediaSources'))
 const AdminUsers = lazy(() => import('./pages/AdminUsers'))
 const PlaybackSettings = lazy(() => import('./pages/PlaybackSettings'))
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'))
+const AdminAnalytics = lazy(() => import('./pages/AdminAnalytics'))
 const PageLoading = () => <div className="catalog-loading-screen">Opening your tambayan…</div>
 
 function Brand() {
@@ -312,6 +313,7 @@ function AppRoutes() {
           <Route path="/continue-watching" element={<PersonalShelf kind="continue" />} />
           <Route path="/settings" element={<Suspense fallback={<PageLoading />}><PlaybackSettings /></Suspense>} />
           <Route path="/admin" element={<Suspense fallback={<PageLoading />}><AdminDashboard /></Suspense>} />
+          <Route path="/admin/analytics" element={<Suspense fallback={<PageLoading />}><AdminAnalytics /></Suspense>} />
           <Route path="/admin/media-sources" element={<Suspense fallback={<PageLoading />}><AdminMediaSources /></Suspense>} />
           <Route path="/admin/users" element={<Suspense fallback={<PageLoading />}><AdminUsers /></Suspense>} />
           <Route path="/item/:id" element={<DetailPage />} />

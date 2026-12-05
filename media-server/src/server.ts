@@ -95,8 +95,10 @@ app.post('/api/playback-token', async (request, response) => {
 
 app.head('/api/stream/:mediaId', async (request, response) => { await streamMedia(request, response, true) })
 app.get('/api/stream/:mediaId', async (request, response) => { await streamMedia(request, response) })
-app.get('/api/hls/:mediaId/index.m3u8', async (request, response) => { await serveHlsPlaylist(request, response) })
-app.get('/api/hls/:mediaId/:segmentName', async (request, response) => { await serveHlsSegment(request, response) })
+app.get('/api/hls/:mediaId/:resourceName', async (request, response) => {
+  if (typeof request.params.resourceName === 'string' && request.params.resourceName.endsWith('.m3u8')) return serveHlsPlaylist(request, response)
+  return serveHlsSegment(request, response)
+})
 app.get('/api/subtitles/:mediaId/:trackNumber', async (request, response) => { await serveSubtitle(request, response) })
 
 app.use('/api/admin', requireSuperadmin)
@@ -321,17 +323,26 @@ async function serveHlsPlaylist(request: Request, response: Response) {
   const token = request.query.token
   const resolved = await resolvePlaybackFile(mediaId, token)
   if ('status' in resolved) return response.status(resolved.status).end()
+  const playlistName = request.params.resourceName
+  if (typeof playlistName !== 'string' || !/^(?:index|stream_\d+)\.m3u8$/.test(playlistName)) return response.status(404).end()
   let session: HlsSession
-  try { session = await prepareHlsSession(mediaId, resolved.fingerprint, resolved.filePath) }
-  catch (error) { return response.status(503).json({ error: error instanceof Error ? error.message : 'Transcoding could not start.' }) }
+  if (playlistName === 'index.m3u8') {
+    try { session = await prepareHlsSession(mediaId, resolved.fingerprint, resolved.filePath) }
+    catch (error) { return response.status(503).json({ error: error instanceof Error ? error.message : 'Transcoding could not start.' }) }
+  } else {
+    const existing = findHlsSession(mediaId, resolved.fingerprint)
+    if (!existing) return response.status(404).end()
+    session = existing
+  }
   let playlist: string
-  try { playlist = await readHlsPlaylist(session) }
+  try { playlist = await readHlsPlaylist(session, playlistName) }
   catch { return response.status(503).end() }
   const tokenText = encodeURIComponent(token as string)
-  const publicPlaylist = playlist.split(/\r?\n/).map((line) => {
+  const routeFor = (name: string) => `/api/hls/${mediaId}/${encodeURIComponent(name)}?token=${tokenText}`
+  const publicPlaylist = playlist.replace(/URI="([^"]+)"/g, (_match, name: string) => `URI="${routeFor(name)}"`).split(/\r?\n/).map((line) => {
     const fileName = line.trim()
     return fileName && !fileName.startsWith('#')
-      ? `/api/hls/${mediaId}/${encodeURIComponent(fileName)}?token=${tokenText}`
+      ? routeFor(fileName)
       : line
   }).join('\n')
   response.setHeader('Content-Type', 'application/vnd.apple.mpegurl')
@@ -342,12 +353,13 @@ async function serveHlsPlaylist(request: Request, response: Response) {
 
 async function serveHlsSegment(request: Request, response: Response) {
   const mediaId = request.params.mediaId
-  if (typeof mediaId !== 'string' || typeof request.params.segmentName !== 'string') return response.status(401).end()
+  const resourceName = request.params.resourceName
+  if (typeof mediaId !== 'string' || typeof resourceName !== 'string') return response.status(401).end()
   const token = request.query.token
   const resolved = await resolvePlaybackFile(mediaId, token)
   if ('status' in resolved) return response.status(resolved.status).end()
   const session = findHlsSession(mediaId, resolved.fingerprint)
-  const segmentPath = session ? hlsSegmentPath(session, request.params.segmentName) : null
+  const segmentPath = session ? hlsSegmentPath(session, resourceName) : null
   if (!session || !segmentPath) return response.status(404).end()
   touchHlsSession(session)
   try {

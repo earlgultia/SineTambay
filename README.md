@@ -39,6 +39,24 @@ VITE_MEDIA_SERVER_URL=http://127.0.0.1:4317
 
 Never use a service-role key for a `VITE_` variable. Supabase Auth email confirmation should be enabled in the project's Auth settings. Add the development and deployed app URLs to the Supabase Auth URL configuration.
 
+### Step 7 — enable admin analytics
+
+Copy [`007_admin_analytics.sql`](supabase/migrations/007_admin_analytics.sql) into the Supabase SQL Editor and run it. It adds an admin-only function that returns aggregate counts and title-level totals without exposing individual watch histories. Then open **Analytics** in the admin sidebar.
+
+## Deploy the frontend to Vercel
+
+Import the GitHub repository in Vercel and select **frontend** as the Root Directory. Vercel should detect Vite automatically. Use `npm run build` as the build command and `dist` as the output directory if Vercel asks for them. The `frontend/vercel.json` rewrite keeps client-side routes such as `/admin/users` working when opened directly or refreshed.
+
+Add these environment variables to the Vercel project before deploying:
+
+```dotenv
+VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
+VITE_MEDIA_SERVER_URL=https://YOUR_MEDIA_SERVER_HOST
+```
+
+Use the Supabase publishable/anon key in the frontend; never add the service-role key to Vercel frontend variables. Redeploy after changing environment variables. `VITE_MEDIA_SERVER_URL` must point to a separately running media server over HTTPS. Vercel hosts the frontend, not the Node media server. If the movie drive is plugged into your home computer, the media server must run on that computer and be made securely reachable from the deployed site; `127.0.0.1` in a deployed app points to each visitor's own device. Add the exact Vercel origin to the media server's `ALLOWED_ORIGINS` and configure Supabase Auth with the deployed app URL.
+
 ## Run locally
 
 ```powershell
@@ -54,7 +72,7 @@ Use `npm run build` to create a production build. PWA service-worker registratio
 The media server runs on the administrator's computer. It scans configured folders and synchronizes metadata to Supabase; it does not upload video files.
 
 1. Apply SQL steps 1–5 above and promote the first superadmin in step 3.
-2. Copy `media-server/.env.example` to `media-server/.env`. Fill in the Supabase URL, publishable/anon key, service-role key, allowed folder roots, frontend origins, and optionally TMDB. Generate `MEDIA_SERVER_SECRET` with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`. To enable HLS transcoding, install FFmpeg and set `FFMPEG_PATH` to `ffmpeg` on PATH or its full executable path. The service-role key and media-server secret are server-only and must never use a `VITE_` prefix.
+2. Copy `media-server/.env.example` to `media-server/.env`. Fill in the Supabase URL, publishable/anon key, service-role key, allowed folder roots, frontend origins, and optionally TMDB. Generate `MEDIA_SERVER_SECRET` with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`. To enable HLS transcoding, install FFmpeg and FFprobe and set `FFMPEG_PATH` and `FFPROBE_PATH` to their commands or full executable paths. The service-role key and media-server secret are server-only and must never use a `VITE_` prefix.
 3. From PowerShell, run:
 
    ```powershell
@@ -68,7 +86,7 @@ The media server runs on the administrator's computer. It scans configured folde
 
 The API binds to `127.0.0.1` by default. For a deployed or LAN frontend, configure `MEDIA_SERVER_HOST`, add the exact web origin to `ALLOWED_ORIGINS`, and put the media server behind HTTPS before allowing remote access. Source management and scans require an active superadmin. Account approvals use the protected SQL function in step 5 and do not depend on the media server. Playback token requests require an active user; signed playback URLs expire after four hours, and user/source access is rechecked for every media request. Health status is public and contains no source paths.
 
-The player streams local files with HTTP byte-range support and saves/resumes progress. If FFmpeg is available, unsupported browser formats can be transcoded to H.264/AAC HLS with a bounded cache and at most two active transcodes. Safari uses its native HLS support; other compatible browsers use hls.js. If FFmpeg is not configured or cannot start, playback falls back to direct streaming for browser-supported formats. Sidecar SRT/VTT subtitles are served through the authorized media endpoint and can be selected in the player. Series playback can autoplay the next available episode, with an in-player toggle. An audio selector appears for direct-play media when the browser exposes multiple tracks. The local FFmpeg HLS output currently maps only the source's first audio stream.
+The player streams local files with HTTP byte-range support and saves/resumes progress. If FFmpeg and FFprobe are available, unsupported browser formats can be transcoded to H.264/AAC HLS with a bounded cache and at most two active transcodes. The HLS master playlist includes up to ten source audio tracks as selectable language renditions. Safari uses its native HLS support; other compatible browsers use hls.js. If transcoding is not configured or cannot start, playback falls back to direct streaming for browser-supported formats. Sidecar SRT/VTT subtitles are served through the authorized media endpoint and can be selected in the player. Series playback can autoplay the next available episode, with an in-player toggle. The audio selector can switch tracks in direct-play and HLS playback when the browser exposes them.
 
 ## Responsive and PWA notes
 
@@ -79,4 +97,4 @@ The player streams local files with HTTP byte-range support and saves/resumes pr
 
 ## Current foundation scope
 
-Included now: Supabase auth, pending account approval, RLS setup, responsive branding and PWA, protected paginated catalog/search/detail pages, a user dashboard with watch progress and saved titles, an admin dashboard with account/catalog/source summaries, per-account subtitle and autoplay preferences, local Node media server, allowed-root source registration, incremental metadata sync, optional confidence-aware TMDB matching, duplicate candidate reports, offline drive status, signed playback authorization, protected HTTP Range streaming, optional FFmpeg/HLS transcoding, subtitle selection, direct-play audio track selection where supported, next-episode autoplay, and superadmin account approvals. Still to build: folder picker/desktop companion, alternate audio in transcoded HLS, and broader administration (analytics, settings). Video files remain local; only metadata is synchronized to Supabase.
+Included now: Supabase auth, pending account approval, RLS setup, responsive branding and PWA, protected paginated catalog/search/detail pages, a user dashboard with watch progress and saved titles, an admin dashboard with account/catalog/source summaries and aggregate analytics, per-account subtitle and autoplay preferences, local Node media server, allowed-root source registration, incremental metadata sync, optional confidence-aware TMDB matching, duplicate candidate reports, offline drive status, signed playback authorization, protected HTTP Range streaming, optional FFmpeg/FFprobe HLS transcoding with selectable audio renditions, subtitle selection, audio track selection where supported, next-episode autoplay, and superadmin account approvals. Remaining roadmap: desktop companion support and expanded administration settings. Video files remain local; only metadata is synchronized to Supabase.

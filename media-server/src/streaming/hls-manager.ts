@@ -15,11 +15,16 @@ export interface HlsSession {
 const sessions = new Map<string, HlsSession>()
 const HLS_ROOT = join(config.dataDir, 'hls')
 const cacheReady = rm(HLS_ROOT, { recursive: true, force: true }).then(() => mkdir(HLS_ROOT, { recursive: true }))
-const ffmpegAvailable = !config.ffmpegPath ? Promise.resolve(false) : new Promise<boolean>((resolve) => {
-  const probe = spawn(config.ffmpegPath, ['-version'], { stdio: 'ignore', windowsHide: true })
-  probe.once('error', () => resolve(false))
-  probe.once('exit', (code) => resolve(code === 0))
-})
+function probeBinaryAvailable(path: string) {
+  if (!path) return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    const probe = spawn(path, ['-version'], { stdio: 'ignore', windowsHide: true })
+    probe.once('error', () => resolve(false))
+    probe.once('exit', (code) => resolve(code === 0))
+  })
+}
+const ffmpegAvailable = Promise.all([probeBinaryAvailable(config.ffmpegPath), probeBinaryAvailable(config.ffprobePath)])
+  .then(([ffmpeg, ffprobe]) => ffmpeg && ffprobe)
 
 export async function isFfmpegAvailable() { return ffmpegAvailable }
 
@@ -60,19 +65,29 @@ export async function prepareHlsSession(mediaId: string, fingerprint: string, in
     }
   } catch { /* Start a new transcode when no completed playlist exists. */ }
 
-  const segmentPattern = join(directory, 'seg%06d.ts')
-  const process = spawn(config.ffmpegPath, [
+  let audioStreams: ProbeAudioStream[]
+  try { audioStreams = await probeAudioStreams(inputPath) }
+  catch (error) { throw new Error(`FFprobe could not inspect this file: ${error instanceof Error ? error.message : 'unknown error'}`) }
+  const audioMaps = audioStreams.slice(0, 10).map((stream, index) => ({ stream, index }))
+  const streamMap = [
+    ...audioMaps.map(({ stream, index }) => `a:${index},agroup:audio,default:${index === 0 ? 'yes' : 'no'},name:audio_${index + 1}${stream.language ? `,language:${stream.language}` : ''}`),
+    `v:0${audioMaps.length ? ',agroup:audio' : ''},name:video`,
+  ].join(' ')
+  const args = [
     '-hide_banner', '-loglevel', 'error', '-y', '-i', inputPath,
-    '-map', '0:v:0', '-map', '0:a:0?', '-sn',
+    ...audioMaps.flatMap(({ index }) => ['-map', `0:a:${index}`]), '-map', '0:v:0', '-sn',
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '25', '-pix_fmt', 'yuv420p',
     '-force_key_frames', 'expr:gte(t,n_forced*6)',
     '-c:a', 'aac', '-b:a', '128k', '-ac', '2',
     '-f', 'hls', '-hls_time', '6', '-hls_list_size', '0', '-hls_playlist_type', 'vod',
-    '-hls_flags', 'independent_segments+temp_file', '-hls_segment_filename', segmentPattern,
-    playlistPath,
-  ], { stdio: 'ignore', windowsHide: true })
+    '-hls_flags', 'independent_segments+temp_file', '-hls_segment_filename', join(directory, 'seg%v_%06d.ts'),
+    '-var_stream_map', streamMap, '-master_pl_name', 'index.m3u8',
+    join(directory, 'stream_%v.m3u8'),
+  ]
+  const process = spawn(config.ffmpegPath, args, { stdio: 'ignore', windowsHide: true })
   const spawnError = new Promise<never>((_resolve, reject) => process.once('error', reject))
-  const ready = Promise.race([waitForPlaylist(playlistPath, process), spawnError])
+  const videoPlaylistPath = join(directory, `stream_${audioMaps.length}.m3u8`)
+  const ready = Promise.race([waitForPlaylist(videoPlaylistPath, process), spawnError])
   session = { key, directory, process, ready, lastAccess: Date.now() }
   sessions.set(key, session)
   process.on('exit', (code) => {
@@ -90,16 +105,21 @@ export function stopAllTranscodes() {
   sessions.clear()
 }
 
-export function hlsPlaylistPath(session: HlsSession) { return join(session.directory, 'index.m3u8') }
-
-export function hlsSegmentPath(session: HlsSession, fileName: string) {
-  if (!/^seg\d{6,}\.ts$/.test(fileName)) return null
+export function hlsPlaylistPath(session: HlsSession, fileName = 'index.m3u8') {
+  if (!/^(?:index|stream_\d+)\.m3u8$/.test(fileName)) return null
   return join(session.directory, fileName)
 }
 
-export async function readHlsPlaylist(session: HlsSession) {
+export function hlsSegmentPath(session: HlsSession, fileName: string) {
+  if (!/^seg\d+_\d{6,}\.ts$/.test(fileName)) return null
+  return join(session.directory, fileName)
+}
+
+export async function readHlsPlaylist(session: HlsSession, fileName = 'index.m3u8') {
+  const path = hlsPlaylistPath(session, fileName)
+  if (!path) throw new Error('Invalid HLS playlist name.')
   touchHlsSession(session)
-  return readFile(hlsPlaylistPath(session), 'utf8')
+  return readFile(path, 'utf8')
 }
 
 export function findHlsSession(mediaId: string, fingerprint: string) {
@@ -113,11 +133,39 @@ async function waitForPlaylist(path: string, process: ChildProcess) {
     if (process.exitCode !== null) throw new Error(`FFmpeg could not transcode this file (exit ${process.exitCode}).`)
     try {
       const content = await readFile(path, 'utf8')
-      if (content.includes('#EXTM3U') && content.includes('#EXTINF')) return
+      if (content.includes('#EXTM3U') && (content.includes('#EXT-X-STREAM-INF') || content.includes('#EXTINF'))) return
     } catch { /* The playlist appears after FFmpeg writes the first segment. */ }
     await new Promise((resolve) => setTimeout(resolve, 250))
   }
   throw new Error('FFmpeg did not produce a playable segment in time.')
+}
+
+interface ProbeAudioStream { language: string }
+
+async function probeAudioStreams(inputPath: string): Promise<ProbeAudioStream[]> {
+  return new Promise((resolve, reject) => {
+    const probe = spawn(config.ffprobePath, [
+      '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index:stream_tags=language', '-of', 'json', inputPath,
+    ], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+    let output = ''
+    probe.stdout?.setEncoding('utf8')
+    probe.stdout?.on('data', (chunk: string) => {
+      output += chunk
+      if (output.length > 1_000_000) { probe.kill(); reject(new Error('Audio track metadata is unexpectedly large.')) }
+    })
+    probe.once('error', reject)
+    probe.once('close', (code) => {
+      if (code !== 0) { reject(new Error(`ffprobe exited with code ${code ?? 'unknown'}.`)); return }
+      try {
+        const data = JSON.parse(output) as { streams?: Array<{ tags?: { language?: string } }> }
+        const streams = data.streams ?? []
+        resolve(streams.slice(0, 10).map((stream) => {
+          const language = stream.tags?.language?.trim() || ''
+          return { language: /^[a-zA-Z0-9_-]{2,16}$/.test(language) ? language : '' }
+        }))
+      } catch { reject(new Error('ffprobe returned invalid audio track metadata.')) }
+    })
+  })
 }
 
 setInterval(() => {
