@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "SineTambay — Tambayan ng Walang Katapusang Kwento",
+  "short_name": "SineTambay",
+  "description": "Your private home for movies, series, and stories worth sharing.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#101820",
+  "theme_color": "#101820",
+  "categories": ["entertainment", "video"],
+  "icons": [
+    { "src": "/icons/sinetambay.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
