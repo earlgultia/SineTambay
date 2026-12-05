@@ -79,6 +79,44 @@ function LandingPage() {
           <div className="hero-caption"><span>01</span><span className="caption-rule" /> A LITTLE CLOSER TO THE STORIES</div>
         </section>
 
+        <section className="landing-showcase" aria-labelledby="showcase-title">
+          <div className="showcase-heading">
+            <div className="eyebrow"><span className="eyebrow-line" /> THE NEXT STORY IS YOURS</div>
+            <h2 id="showcase-title">Pick a cover.<br /><span className="muted-heading">Settle in.</span></h2>
+            <p>Movie nights, series marathons, and stories to come back to.</p>
+          </div>
+          <div className="poster-row" aria-label="Sample movie cover artwork">
+            <article className="poster-card poster-night">
+              <div className="poster-art"><img src="https://image.tmdb.org/t/p/w500/bptfVGEQuv6vDTIMVCHjJ9Dz8PX.jpg" alt="Fight Club movie poster" loading="lazy" decoding="async" /></div>
+              <p>Fight Club <span>1999 · THRILLER</span></p>
+            </article>
+            <article className="poster-card poster-sea">
+              <div className="poster-art"><img src="https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg" alt="Interstellar movie poster" loading="lazy" decoding="async" /></div>
+              <p>Interstellar <span>2014 · SCI-FI</span></p>
+            </article>
+            <article className="poster-card poster-road">
+              <div className="poster-art"><img src="https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg" alt="The Dark Knight movie poster" loading="lazy" decoding="async" /></div>
+              <p>The Dark Knight <span>2008 · ACTION</span></p>
+            </article>
+            <article className="poster-card poster-stars">
+              <div className="poster-art"><img src="https://image.tmdb.org/t/p/w500/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg" alt="The Matrix movie poster" loading="lazy" decoding="async" /></div>
+              <p>The Matrix <span>1999 · SCI-FI</span></p>
+            </article>
+          </div>
+          <div className="tmdb-credit">
+            <img src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_square_2-d537fb228cf3ded904ef09b136fe3fec72548ebc1fea3fbbd1ad9e36364db38b.svg" alt="TMDB" loading="lazy" />
+            <p>Movie posters via TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+          </div>
+        </section>
+
+        <section className="lifetime-offer" aria-labelledby="lifetime-title">
+          <div>
+            <div className="eyebrow"><span className="eyebrow-line" /> ONE-TIME ACCESS</div>
+            <h2 id="lifetime-title">For only <span>₱50</span>, you can have lifetime access.</h2>
+          </div>
+          <Link to={actionPath} className="button button-gold button-large">Get lifetime access <ArrowRight size={17} /></Link>
+        </section>
+
         <section className="intro-section" id="about">
           <div className="intro-heading">
             <div className="eyebrow">MADE FOR THE MOMENTS IN BETWEEN</div>
@@ -213,9 +251,9 @@ function AuthFrame({ children }: { children: ReactNode }) {
     <main className="auth-layout">
       <div className="auth-art" aria-hidden="true"><div className="auth-art-orbit" /><div className="auth-art-label">A HOME FOR EVERY STORY</div></div>
       <section className="auth-panel">
+        <Link className="back-home back-home-top" to="/">← Back to home</Link>
         <Brand />
         <div className="auth-content">{children}</div>
-        <Link className="back-home" to="/">← Back to home</Link>
       </section>
     </main>
   )

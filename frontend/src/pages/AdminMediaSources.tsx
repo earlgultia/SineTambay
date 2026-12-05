@@ -1,25 +1,26 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { Activity, Check, HardDrive, Plus, RefreshCw, ScanSearch, Server, ShieldAlert, TriangleAlert } from 'lucide-react'
+import { Activity, ArrowLeft, Check, ChevronRight, Folder, HardDrive, Plus, RefreshCw, ScanSearch, Server, ShieldAlert, TriangleAlert, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
+import { mediaServerConnectionMessage, mediaServerUrl } from '../lib/media-server'
 import './admin.css'
-
-const serverUrl = import.meta.env.VITE_MEDIA_SERVER_URL?.replace(/\/$/, '') || ''
 
 interface Health { status: string; database: string; activeScan: boolean; checkedAt: string }
 interface Source { id: string; name: string; status: string; fileCount: number; lastScanAt: string | null; lastError: string | null }
 interface ScanReport { sourceId: string; status: string; totalFiles?: number; added?: number; updated?: number; unchanged?: number; offline?: number; duplicateCandidates?: number; duplicateDetails?: { title: string; mediaType: 'movie' | 'episode'; copies: number; files: string[] }[]; metadataReview?: { title: string; mediaType: 'movie' | 'show'; year: number | null }[]; message?: string }
+interface BrowseFolder { name: string; path: string }
+interface BrowseResult { currentPath: string | null; parentPath: string | null; roots: BrowseFolder[]; folders: BrowseFolder[] }
 
 async function apiRequest<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
-  if (!serverUrl) throw new Error('Set VITE_MEDIA_SERVER_URL in frontend/.env to connect the media server.')
+  if (!mediaServerUrl) throw new Error(mediaServerConnectionMessage())
   let response: Response
   try {
-    response = await fetch(`${serverUrl}${path}`, {
+    response = await fetch(`${mediaServerUrl}${path}`, {
       ...options,
       headers: { authorization: `Bearer ${token}`, ...(options.body ? { 'content-type': 'application/json' } : {}), ...options.headers },
     })
   } catch (cause) {
-    if (cause instanceof TypeError) throw new Error(`Cannot reach the media server at ${serverUrl}. Create media-server/.env with the server credentials, then run npm run dev in media-server.`)
+    if (cause instanceof TypeError) throw new Error(mediaServerConnectionMessage())
     throw cause
   }
   if (response.status === 204) return undefined as T
@@ -38,6 +39,10 @@ export default function AdminMediaSources() {
   const [scanReport, setScanReport] = useState<ScanReport | null>(null)
   const [sourceName, setSourceName] = useState('')
   const [directory, setDirectory] = useState('')
+  const [browseOpen, setBrowseOpen] = useState(false)
+  const [browseLoading, setBrowseLoading] = useState(false)
+  const [browseResult, setBrowseResult] = useState<BrowseResult | null>(null)
+  const [browseError, setBrowseError] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -45,9 +50,9 @@ export default function AdminMediaSources() {
     if (!session) return
     setError('')
     try {
-      if (!serverUrl) throw new Error('Set VITE_MEDIA_SERVER_URL in frontend/.env to connect the media server.')
+      if (!mediaServerUrl) throw new Error(mediaServerConnectionMessage())
       const [healthResponse, sourceResponse] = await Promise.all([
-        fetch(`${serverUrl}/api/health`).then(async (response) => {
+        fetch(`${mediaServerUrl}/api/health`).then(async (response) => {
           if (!response.ok) throw new Error('Media server health check failed.')
           return response.json() as Promise<Health>
         }),
@@ -55,7 +60,7 @@ export default function AdminMediaSources() {
       ])
       setHealth(healthResponse)
       setSources(sourceResponse.sources)
-    } catch (cause) { setError(cause instanceof TypeError ? `Cannot reach the media server at ${serverUrl || 'the configured address'}. Start it with npm run dev in media-server after creating media-server/.env with your Supabase service-role key.` : cause instanceof Error ? cause.message : 'Could not contact the media server.') }
+    } catch (cause) { setError(cause instanceof TypeError ? mediaServerConnectionMessage() : cause instanceof Error ? cause.message : 'Could not contact the media server.') }
     finally { setLoading(false) }
   }, [session?.access_token])
 
@@ -112,6 +117,22 @@ export default function AdminMediaSources() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not start the scan.') }
   }
 
+  async function loadBrowseDirectory(path?: string) {
+    if (!session) return
+    setBrowseLoading(true); setBrowseError('')
+    try {
+      const query = path ? `?directory=${encodeURIComponent(path)}` : ''
+      setBrowseResult(await apiRequest<BrowseResult>(`/api/admin/browse${query}`, session.access_token))
+    } catch (cause) { setBrowseError(cause instanceof Error ? cause.message : 'Could not browse media folders.') }
+    finally { setBrowseLoading(false) }
+  }
+
+  function chooseBrowseFolder(folder: BrowseFolder) {
+    setDirectory(folder.path)
+    setSourceName((current) => current || folder.name)
+    setBrowseOpen(false)
+  }
+
   return <div className="admin-sources-page">
     <div className="admin-page-heading"><div><div className="catalog-eyebrow">ADMINISTRATION</div><h1>Media Sources</h1><p>Register local folders and scan them into your private catalog.</p></div><button className="button button-outline" disabled={loading} onClick={() => void refresh()}><RefreshCw size={16} /> Refresh</button></div>
     {(error || notice) && <div className={`admin-message ${error ? 'error' : 'success'}`} role={error ? 'alert' : 'status'}>{error ? <TriangleAlert size={17} /> : <Check size={17} />}{error || notice}</div>}
@@ -126,12 +147,13 @@ export default function AdminMediaSources() {
       <section className="admin-panel register-panel"><div className="admin-panel-heading"><div><span className="admin-section-label">ADD STORAGE</span><h2>Register a folder</h2></div><span className="register-icon"><Plus size={17} /></span></div>
         <form className="source-register-form" onSubmit={(event) => void registerSource(event)}>
           <label>Display name<input value={sourceName} onChange={(event) => setSourceName(event.target.value)} placeholder="e.g. Movies Drive" minLength={2} maxLength={80} required /></label>
-          <label>Folder path on the server<input value={directory} onChange={(event) => setDirectory(event.target.value)} placeholder="D:\\Media\\Movies" autoCapitalize="off" autoCorrect="off" spellCheck={false} required /></label>
-          <p className="source-path-note">Enter a folder path on the computer running SineTambay Media Server. The path stays on that computer and must be under one of its configured allowed roots.</p>
+          <label>Folder path on the server<div className="source-folder-input"><input value={directory} onChange={(event) => setDirectory(event.target.value)} placeholder="Choose a folder on the media server" autoCapitalize="off" autoCorrect="off" spellCheck={false} required /><button className="button button-outline" type="button" onClick={() => { setBrowseOpen(true); void loadBrowseDirectory() }}><Folder size={15} /> Browse</button></div></label>
+          <p className="source-path-note">Browse folders on the computer running SineTambay Media Server. Only folders beneath `MEDIA_ALLOWED_ROOTS` are shown.</p>
           <button className="button button-gold" type="submit" disabled={saving || !health || health.database !== 'connected'}><Plus size={17} />{saving ? 'Registering…' : 'Register folder'}</button>
         </form>
       </section>
     </div>
+    {browseOpen && <div className="folder-picker-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setBrowseOpen(false) }}><section className="folder-picker" role="dialog" aria-modal="true" aria-labelledby="folder-picker-title"><div className="folder-picker-heading"><div><span className="admin-section-label">MEDIA SERVER</span><h2 id="folder-picker-title">Choose a folder</h2></div><button className="player-close" aria-label="Close folder picker" onClick={() => setBrowseOpen(false)}><X size={20} /></button></div><p className="folder-picker-help">Select the folder on the computer where the media server runs. The external drive must be connected there.</p>{browseResult?.currentPath && <div className="folder-current-path">{browseResult.currentPath}</div>}{browseError && <div className="admin-message error" role="alert"><TriangleAlert size={16} />{browseError}</div>}{browseLoading ? <div className="admin-loading folder-picker-list">Loading folders…</div> : browseResult && <div className="folder-picker-list">{browseResult.currentPath && browseResult.parentPath && <button className="folder-picker-entry folder-up" onClick={() => void loadBrowseDirectory(browseResult.parentPath!)}><ArrowLeft size={17} /><span>Up one folder</span></button>}{browseResult.currentPath ? browseResult.folders.map((folder) => <button className="folder-picker-entry" key={folder.path} onClick={() => void loadBrowseDirectory(folder.path)}><Folder size={17} /><span>{folder.name}</span><ChevronRight size={15} /></button>) : browseResult.roots.map((folder) => <button className="folder-picker-entry" key={folder.path} onClick={() => void loadBrowseDirectory(folder.path)}><HardDrive size={17} /><span>{folder.name}</span><ChevronRight size={15} /></button>)}{browseResult.currentPath && !browseResult.folders.length && <p className="folder-picker-empty">No subfolders here. You can use this folder.</p>}{!browseResult.currentPath && !browseResult.roots.length && <p className="folder-picker-empty">No configured media roots are available. Connect the drive and set `MEDIA_ALLOWED_ROOTS` in media-server/.env.</p>}</div>}<div className="folder-picker-actions"><button className="button button-outline" onClick={() => setBrowseOpen(false)}>Cancel</button><button className="button button-gold" disabled={!browseResult?.currentPath || browseLoading} onClick={() => browseResult?.currentPath && chooseBrowseFolder({ path: browseResult.currentPath, name: browseResult.currentPath.split(/[\\/]/).filter(Boolean).pop() || browseResult.currentPath })}>Use this folder</button></div></section></div>}
     <div className="admin-help-note"><Activity size={17} /><p>Source folders are checked every 30 seconds. If a drive disconnects, its titles become unavailable until the drive is restored and scanned. Video files stay on the local drive.</p><Link to="/home">Back to library</Link></div>
   </div>
 }

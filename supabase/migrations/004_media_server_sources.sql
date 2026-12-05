@@ -22,4 +22,5 @@ for each row execute function public.set_updated_at();
 
 alter table public.media_sources enable row level security;
 revoke all on public.media_sources from anon, authenticated;
--- Only the trusted media server's service-role key can read or modify sources.
+-- Only the trusted media server's secret/service-role key can read or modify sources.
+grant all on public.media_sources to service_role;

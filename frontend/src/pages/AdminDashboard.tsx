@@ -3,9 +3,9 @@ import { Link, Navigate } from 'react-router-dom'
 import { ArrowRight, Film, HardDrive, RefreshCw, ShieldAlert, Tv, UserCheck, Users } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
+import { mediaServerConnectionMessage, mediaServerUrl } from '../lib/media-server'
 import './admin.css'
 
-const serverUrl = import.meta.env.VITE_MEDIA_SERVER_URL?.replace(/\/$/, '') || ''
 interface DashboardSource { id: string; name: string; status: string; fileCount: number; lastScanAt: string | null; lastError: string | null }
 interface Scan { sourceId: string; status: string; startedAt: string; finishedAt?: string; totalFiles?: number; added?: number; updated?: number; message?: string }
 interface DashboardData { counts: { pendingUsers: number; activeUsers: number; movies: number; shows: number; episodes: number; sources: number; offlineSources: number }; sources: DashboardSource[]; recentScans: Scan[]; activeScanSourceId: string | null; mediaServerError?: string }
@@ -30,15 +30,16 @@ export default function AdminDashboard() {
       const failedQuery = [pending, active, movies, shows, episodes].find((result) => result.error)
       if (failedQuery?.error) throw failedQuery.error
       const base: DashboardData = { counts: { pendingUsers: pending.count ?? 0, activeUsers: active.count ?? 0, movies: movies.count ?? 0, shows: shows.count ?? 0, episodes: episodes.count ?? 0, sources: 0, offlineSources: 0 }, sources: [], recentScans: [], activeScanSourceId: null }
-      if (!serverUrl) setData({ ...base, mediaServerError: 'Media server URL is missing. Set VITE_MEDIA_SERVER_URL in frontend/.env to show source status and scan activity.' })
+      if (!mediaServerUrl) setData({ ...base, mediaServerError: mediaServerConnectionMessage() })
       else try {
         setData(base)
-        const response = await fetch(`${serverUrl}/api/admin/dashboard`, { headers: { authorization: `Bearer ${session.access_token}` } })
+        const response = await fetch(`${mediaServerUrl}/api/admin/dashboard`, { headers: { authorization: `Bearer ${session.access_token}` } })
         const serverData = await response.json() as DashboardData & { error?: string }
         if (!response.ok) throw new Error(serverData.error || 'The media server did not accept the dashboard request.')
         setData((current) => current ? { ...current, counts: { ...current.counts, sources: serverData.counts.sources, offlineSources: serverData.counts.offlineSources }, sources: serverData.sources, recentScans: serverData.recentScans, activeScanSourceId: serverData.activeScanSourceId } : current)
-      } catch {
-        setData((current) => current ? { ...current, mediaServerError: 'Media server unavailable. Account and catalog totals are live; configure media-server/.env and start the media server to show source status and scan activity.' } : current)
+      } catch (cause) {
+        const connectionMessage = cause instanceof TypeError ? mediaServerConnectionMessage() : cause instanceof Error ? cause.message : mediaServerConnectionMessage()
+        setData((current) => current ? { ...current, mediaServerError: `${connectionMessage} Account and catalog totals are still available.` } : current)
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load the admin dashboard.') }
     finally { setLoading(false) }

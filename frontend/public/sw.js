@@ -1,5 +1,13 @@
-const CACHE = 'sinetambay-shell-v1'
-const APP_SHELL = ['/', '/manifest.webmanifest', '/icons/sinetambay.svg', '/hero-cinema.svg']
+const CACHE = 'sinetambay-shell-v3'
+const APP_SHELL = [
+  '/',
+  '/manifest.webmanifest',
+  '/icons/sinetambay.svg?v=2',
+  '/icons/sinetambay-180.png?v=2',
+  '/icons/sinetambay-192.png?v=2',
+  '/icons/sinetambay-512.png?v=2',
+  '/hero-cinema.svg',
+]
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(APP_SHELL)))
@@ -27,6 +35,9 @@ self.addEventListener('fetch', (event) => {
   const isAppAsset = url.pathname.startsWith('/assets/') || [
     '/manifest.webmanifest',
     '/icons/sinetambay.svg',
+    '/icons/sinetambay-180.png',
+    '/icons/sinetambay-192.png',
+    '/icons/sinetambay-512.png',
     '/hero-cinema.svg',
     '/favicon.svg',
   ].includes(url.pathname)

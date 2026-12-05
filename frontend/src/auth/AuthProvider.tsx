@@ -20,7 +20,7 @@ interface AuthContextValue {
   loading: boolean
   authError: string
   refreshProfile: (session?: Session | null) => Promise<void>
-  signOut: () => Promise<void>
+  signOut: () => Promise<boolean>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -100,13 +100,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
-    if (!supabase) return
+    if (!supabase) return false
     const { error } = await supabase.auth.signOut()
     if (error) {
       setAuthError(error.message)
-      return
+      return false
     }
     setAuthError('')
+    return true
   }, [])
 
   const value = useMemo(() => ({

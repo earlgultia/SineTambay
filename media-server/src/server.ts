@@ -8,6 +8,7 @@ import { config } from './config.js'
 import { requireSuperadmin } from './security/admin-auth.js'
 import { checkActiveUser } from './security/active-user.js'
 import { validateIndexedMediaFile, validateMediaDirectory } from './security/media-paths.js'
+import { browseMediaDirectories } from './security/media-browse.js'
 import { addSource, readSources, removeSource, safeSource } from './store/sources.js'
 import { findIndexedMediaFile } from './store/media-index.js'
 import { database } from './supabase.js'
@@ -46,6 +47,9 @@ app.use('/api', (request, response, next) => {
 
 app.get('/api/health', async (_request, response) => {
   const { error } = await database.from('media_sources').select('id', { head: true, count: 'exact' })
+  if (error) {
+    console.error('[health] Supabase database check failed:', { code: error.code, message: error.message })
+  }
   return response.status(200).json({
     status: 'online',
     database: error ? 'unavailable' : 'connected',
@@ -100,6 +104,12 @@ app.use('/api/admin', requireSuperadmin)
 app.get('/api/admin/sources', async (_request, response) => {
   const sources = await readSources()
   return response.json({ sources: sources.map(safeSource) })
+})
+
+app.get('/api/admin/browse', async (request, response) => {
+  const requestedPath = typeof request.query.directory === 'string' ? request.query.directory : undefined
+  try { return response.json(await browseMediaDirectories(requestedPath)) }
+  catch (error) { return response.status(400).json({ error: error instanceof Error ? error.message : 'Could not browse that folder.' }) }
 })
 
 app.get('/api/admin/dashboard', async (_request, response) => {

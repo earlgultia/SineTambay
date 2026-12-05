@@ -59,8 +59,35 @@ function useItems(loader: () => Promise<MediaItem[]>, deps: unknown[] = []) {
 function CatalogLayout() {
   const { profile, signOut } = useAuth()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false)
+  const [logoutBusy, setLogoutBusy] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
   const [term, setTerm] = useState('')
+  const logoutCancelRef = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
+
+  useEffect(() => {
+    if (!logoutConfirmOpen) return
+    logoutCancelRef.current?.focus()
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !logoutBusy) setLogoutConfirmOpen(false)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [logoutConfirmOpen, logoutBusy])
+
+  async function confirmLogout() {
+    setLogoutBusy(true)
+    setLogoutError('')
+    try {
+      if (await signOut()) navigate('/login', { replace: true })
+      else setLogoutError('We could not sign you out. Please try again.')
+    } catch {
+      setLogoutError('We could not sign you out. Please try again.')
+    } finally {
+      setLogoutBusy(false)
+    }
+  }
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -92,7 +119,7 @@ function CatalogLayout() {
         </form>
         <div className="catalog-user"><span className="catalog-avatar">{(profile?.username || profile?.email || 'S').slice(0, 1).toUpperCase()}</span><span>{profile?.username || profile?.email}</span>
           {profile?.role === 'superadmin' && <span className="admin-chip"><ShieldCheck size={13} /> Admin</span>}
-          <button className="catalog-signout" onClick={() => void signOut()} aria-label="Sign out"><LogOut size={17} /></button>
+          <button className="catalog-signout" onClick={() => { setLogoutError(''); setLogoutConfirmOpen(true) }} aria-label="Sign out"><LogOut size={17} /></button>
         </div>
       </header>
       <div className="catalog-body">
@@ -106,6 +133,19 @@ function CatalogLayout() {
       <nav className="catalog-bottom-nav" aria-label="Mobile library navigation">
         {navItems.slice(0, 5).map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} className={({ isActive }) => `bottom-nav-link${isActive ? ' active' : ''}`}><Icon size={19} /><span>{label === 'Continue Watching' ? 'Continue' : label}</span></NavLink>)}
       </nav>
+      {logoutConfirmOpen && <div className="logout-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !logoutBusy) setLogoutConfirmOpen(false) }}>
+        <section className="logout-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="logout-dialog-title" aria-describedby="logout-dialog-description">
+          <button className="logout-dialog-close" type="button" aria-label="Close logout confirmation" disabled={logoutBusy} onClick={() => setLogoutConfirmOpen(false)}><X size={18} /></button>
+          <div className="logout-dialog-icon"><LogOut size={25} /></div>
+          <h2 id="logout-dialog-title">Are you sure you want to logout?</h2>
+          <p id="logout-dialog-description">You’ll need to sign in again to open your library.</p>
+          {logoutError && <p className="logout-dialog-error" role="alert">{logoutError}</p>}
+          <div className="logout-dialog-actions">
+            <button ref={logoutCancelRef} className="button button-outline" type="button" disabled={logoutBusy} onClick={() => setLogoutConfirmOpen(false)}>No</button>
+            <button className="button button-gold" type="button" disabled={logoutBusy} onClick={() => void confirmLogout()}>{logoutBusy ? 'Logging out…' : 'Yes, logout'}</button>
+          </div>
+        </section>
+      </div>}
     </div>
   )
 }
